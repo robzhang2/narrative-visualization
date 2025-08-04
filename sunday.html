@@ -1,0 +1,369 @@
+<html>
+<script src='https://d3js.org/d3.v7.min.js'></script>
+<script src='https://cdnjs.cloudflare.com/ajax/libs/d3-annotation/2.5.1/d3-annotation.min.js'></script>
+<head>
+  <link rel="stylesheet" type="text/css" href="styles/all.css" media="all">
+  <title>NYC Subway Ridership Trend Explorer</title>
+</head>
+
+<body onload='init()'>
+  <div class="main">
+
+    <h1>NYC Subway Ridership Trend Explorer</h1>
+    <h2>Sunday Hour-Level Averages</h2>
+    <p>Select a different service pattern from the dropdown below 
+      or scroll down to see average hourly-level ridership trends on Sundays in March 2025.</p>
+    </p>
+
+    <select name="service" id="service" class="service_select" onchange="serviceRedirect()">
+      <option value="">Choose a service pattern...</option>
+      <option value="index.html">Overview</option>
+      <option value="weekday.html">Weekday</option>
+      <option value="saturday.html">Saturday</option>
+      <option value="sunday.html">Sunday</option>
+    </select>
+    
+    <h2>Sunday Hour-Level Averages</h2>
+    <div class="page_parameters">
+      <select name="feature" id="feature" class="feature_select", onchange="init()">
+        <option value="">No Groupby Feature</option>
+        <option value="borough">Borough</option>
+        <option value="fare_class_broader_category">Fare Class</option>
+        <option value="payment_method">Payment Method</option>
+      </select><br>
+
+      <input type="checkbox" id="show_annotations" name="show_annotations" value="show_annotations", onchange="init()" checked>
+      <label for="show_annotations"> Show Annotations?</label><br>
+    </div>
+
+    <div class="description">
+      <p>
+        This chart shows the average hourly ridership on Sundays in March 2025. <br>
+        Like Saturdays and unlike weekdays, Sundays have a trend with a single afternoon peak, but with a
+        ridership distribution that is shifted to slightly earlier in the day. 
+      </p>
+    </div>
+
+    <svg width=800 height=300 id="chart"></svg>
+
+  <script>
+  /* Helper functions */
+  // cleaning up category name capitalization
+  function category_clean(category_name) {
+    if (category_name === "omny") {
+      return "OMNY";
+    } else if (category_name === "metrocard") {
+      return "MetroCard";
+    } else {
+      return category_name
+    }
+  }
+
+  // object that maps raw fare class names to properly formatted names
+  var feature_to_name = {
+    "borough": "Borough",
+    "fare_class_broader_category": "Fare Class",
+    "payment_method": "Payment Method"
+  }
+  
+  // function to redirect to the selected page in the service pattern dropdown
+  function serviceRedirect() {
+    var selectbox = document.getElementById("service");
+    var selectedValue = selectbox.options[selectbox.selectedIndex].value;
+    if (selectedValue !== "") {window.location.href = selectedValue;}
+  }
+
+  /* Primary chart rendering function */
+  // function to update the chart
+  function updateChart(data, feature) {
+    console.log("Data", data);
+
+    // Parse times 
+    var parseTime = d3.timeParse("%H:%M:%S"); 
+    data.forEach(d => { d.time = parseTime(d.time);}); 
+
+    // variables indicating parameters for what to display in the chart
+    var includeFeature = feature !== "";
+    var includeAnnotations = document.getElementById("show_annotations").checked;
+
+    if (includeFeature) {
+      // case when feature is selected
+      var colorScale = d3.scaleOrdinal(d3.schemeCategory10);
+      
+      // var uniqueCategories = d3.union(data.map(d => d['category']));
+
+      var stackedData = d3.stack()
+        .keys(d3.union(data.map(d => d['category'])))
+        .value(([, group], key) => group.get(key).ridership)
+        (d3.index(data, d => d.time, d => d.category));
+    } else {
+      // case when no feature is selected
+      var colorScale = d3.scaleOrdinal(d3.schemeDark2);
+    }
+
+    var margins = {top: 20, right: 80, bottom: 20, left: 80}; 
+    var width = 800 - margins.left - margins.right; 
+    var height = 300 - margins.top - margins.bottom;
+    d3.select('svg').selectAll("*").remove(); // Clear previous content
+    d3.select('.tooltip').remove(); // Clear previous tooltip
+    var svg = d3.selectAll('svg')
+      .attr("width", width + margins.left + margins.right)
+      .attr("height", height + margins.top + margins.bottom); 
+    var g = svg.append("g")
+      .attr("class", "chart_group")
+      .attr("transform", `translate(${margins.left},${margins.top})`); 
+      
+      // Scales 
+    var xscale = d3.scaleBand()
+      .domain(data.map(d => d.time))
+      .range([0, width])
+      .padding(0.05); 
+    if (includeFeature) {
+      var yscale = d3.scaleLinear()
+        .domain([0, d3.max(stackedData[stackedData.length - 1], d => d[1])])
+        .range([height, 0]); 
+    } else {
+      console.log("Data max ridership:", d3.max(data, d => d.ridership));
+      var yscale = d3.scaleLinear()
+        .domain([0, d3.max(data, d => Number(d.ridership))])
+        .range([height, 0]); 
+    }
+
+    // console.log("X scale domain list:",  d3.ticks(d3.timeHour.every(6)));
+    
+    // Axes 
+    hourFormat = d3.timeFormat('%H');
+
+    g.append("g")
+      .attr("transform", `translate(0,${height})`)
+      .call(d3.axisBottom(xscale)
+      // Show ticks for even-numbered hours
+      .tickValues(xscale.domain().filter(d => Number(hourFormat(d)) % 2 === 0))
+      .tickFormat(d3.timeFormat("%H:%M"))); 
+    g.append("g")
+      .call(d3.axisLeft(yscale));
+    
+    // Axis labels
+    svg.append("text")
+      .attr("class", "axis_label")
+      .attr("text-anchor", "middle")
+      .attr("transform", "rotate(-90)")
+      .attr("y", margins.left - 65)
+      .attr("x", -height / 2)
+      .text("Ridership");
+    
+    // popup tooltip window below chart
+    var tooltip = d3.select("body")
+      .append("div")
+      .style("opacity", 0)
+      .attr("class", "tooltip")
+      .style("background-color", "black")
+      .style("position", "absolute")
+      .style("pointer-events", "none")
+      .style("color", "white")
+      .style("border", "solid")
+      .style("border-width", "2px")
+      .style("border-radius", "5px")
+      .style("padding", "5px")
+      .style("width", 250 + "px")
+
+    // tooltip mouseover function
+    var mouseover = function(event, d) {
+      tooltip
+        .style("opacity", 1);
+      d3.select(this)
+        .style("stroke", "black")
+        .style("opacity", 1);
+    }
+
+    // Show the feature and category in the tooltip if a feature is selected
+    if (includeFeature) {
+      var mousemove = function(event, d) {
+        curr_key = event.srcElement.parentNode.__data__.key
+        tooltip
+          .html("<b><i>Time:</b></i> " + d3.timeFormat("%H:%M")(d.data[0]) + "<br>" +
+                "<b><i>" + feature_to_name[d.data[1].get(curr_key)['feature']] + ':</b></i> ' + category_clean(d.data[1].get(curr_key)['category']) + "<br>" +
+                "<b><i>Ridership:</b></i> " + Math.round(Number(d.data[1].get(curr_key)['ridership'])).toLocaleString('en-US') + "<br>" +
+                "<b><i>Share of Hourly Ridership:</b></i> " + d.data[1].get(curr_key)['ridership_perc_of_timeperiod'] + "<br>" +
+                "<b><i>Most used station:</b></i> " + d.data[1].get(curr_key)['top_station'])
+          .style("left", (event.pageX + 15) + "px")
+          .style("top", (event.pageY - 15) + "px")   
+          .style("opacity", 1)
+        
+      }
+    } else {
+      var mousemove = function(event, d) {
+      tooltip
+        .html(
+          "<b><i>Time:</b></i> " + d3.timeFormat("%H:%M")(d.time) + "<br>" +
+          "<b><i>Ridership:</b></i> " + Math.round(Number(d.ridership)).toLocaleString('en-US') + "<br>" +
+          "<b><i>Most used station:</b></i> " + d.top_station)
+        .style("left", (event.pageX + 15) + "px")
+        .style("top", (event.pageY - 15) + "px")   
+        .style("opacity", 1);
+      }
+    }
+    
+    var mouseleave = function(d) {
+      tooltip
+        .style("opacity", 0);
+      d3.select(this)
+        .style("stroke", "none")
+        .style("opacity", 1)
+    }
+    
+    if (includeFeature) {
+      var bars = g.append("g")
+        .selectAll()
+        .data(stackedData)
+          .join("g")
+          .attr("fill", function(d) { return colorScale(d.key) })
+          .selectAll("rect")
+            .data(d => d)
+            .join("rect")
+            .attr("x", d => xscale(d.data[0]))
+            .attr("width", xscale.bandwidth())
+            .attr("y", d => yscale(d[1]))
+            .attr("height", d => yscale(d[0]) - yscale(d[1]))
+            .on("mouseover", mouseover)
+            .on("mousemove", mousemove)
+            .on("mouseleave", mouseleave);
+
+    } else {
+      // console.log(data)
+      var bars = g.selectAll(".bar")
+        .data(data) 
+        .enter()
+        .append("rect")
+        .attr("class", "bar")
+        .attr("x", d => xscale(d.time))
+        .attr("width", xscale.bandwidth())
+        .attr("y", d => yscale(d.ridership))
+        .attr("height", d => height - yscale(d.ridership)) 
+        .on("mouseover", mouseover)
+        .on("mousemove", mousemove)
+        .on("mouseleave", mouseleave);
+
+      bars.attr("fill", d => colorScale(d['day_of_week_class']));
+    }
+
+    if (includeAnnotations) {
+      // Annotations
+      if (feature === "") {
+        var annotations = [
+          {note: {
+            title: "Sunday Peak",
+            label: "There is a single Sunday peak at 4:00 PM. " +
+            "Even though this is the same as the Saturday peak, the overall ridership trend is shifted an hour or so earlier.",
+            wrap: 125,
+            bgPadding: 10
+          },
+          x: xscale(parseTime("16:00:00")),
+          y: height / 5,
+          dy: 0,
+          dx: -200,
+          type: d3.annotationCalloutCircle,
+          subject: {radius: 70},
+          color: "black",  
+          }
+        ];
+      } else if (feature === "borough") {
+        var annotations = [
+          {note: {
+            title: "Early Morning",
+            label: "Queens and the Bronx have disproportionately high ridership during the very early morning (4:00 to 5:00AM).",
+            wrap: 125,
+            bgPadding: 10
+          },
+          x: xscale(parseTime("05:00:00")),
+          y: 23 * height / 24,
+          dy: -100,
+          dx: -1,
+          type: d3.annotationCalloutCircle,
+          subject: {radius: 20},
+          color: "black",  
+          },
+          {note: {
+            title: "Daily Peak",
+            label: "Manhattan dominates ridership in the Sunday peak.",
+            wrap: 125,
+            bgPadding: 10
+          },
+          x: xscale(parseTime("16:00:00")),
+          y: 2 * height / 5,
+          dy: 0,
+          dx: 100,
+          type: d3.annotationCalloutCircle,
+          subject: {radius: 70},
+          color: "black",  
+          }
+        ];
+      } else if (feature === "fare_class_broader_category") {
+        var annotations = [
+          {note: {
+            title: "Early Morning",
+            label: "Unlimited passes have a disproportionately high share of early morning trips (4:00 to 8:00AM).",
+            wrap: 125,
+            bgPadding: 10
+          },
+          x: xscale(parseTime("06:00:00")),
+          y: 20 * height / 24,
+          dy: -100,
+          dx: -1,
+          type: d3.annotationCalloutCircle,
+          subject: {radius: 60},
+          color: "black",  
+          }
+        ];
+      } else if (feature === "payment_method") {
+        var annotations = [
+          {note: {
+            title: "Late-Night Metrocard Usage",
+            label: "In the 5AM hour, MetroCard usage actually exceeds OMNY usage",
+            wrap: 125,
+            bgPadding: 10
+          },
+          x: xscale(parseTime("5:00:00")),
+          y: 23 * height / 24,
+          dy: -100,
+          dx: 75,
+          type: d3.annotationCalloutCircle,
+          subject: {radius: 20},
+          color: "black",  
+          }
+        ];
+      }
+      
+      var makeAnnotations = d3.annotation()
+        .annotations(annotations)
+        .notePadding(15);
+      
+      g.append("g")
+        .attr("class", "annotation_group")
+        .style("stroke-width", "1.5px")
+        .call(makeAnnotations);
+    }
+
+  }
+
+  /* async function for initiating */
+  async function init() {
+    try {
+      var dailyData = await d3.csv('data/grouped/sunday_dataset.csv');
+      var feature = document.getElementById("feature").value;
+      var dailyDataFiltered = dailyData.filter(function(d) {
+        return d.feature === feature});
+      dailyDataFiltered = dailyDataFiltered.sort((a, b) => d3.ascending(a.time, b.time));
+      updateChart(dailyDataFiltered, feature);  
+    } catch (error) {
+      console.error("Error loading data:", error);
+    }
+  }
+  
+
+</script>
+</div>
+
+</body>
+
+</html>

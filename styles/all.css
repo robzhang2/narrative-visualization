@@ -1,0 +1,88 @@
+  html {
+    font-family: Helvetica;
+  }
+
+  body {
+    background-color: white;
+    color: black;
+    font-family: Helvetica, Arial, sans-serif;
+    margin: 20px;
+    margin-bottom: 80px;
+  }
+
+  /* @media (prefers-color-scheme: dark) {
+      body {
+        background-color: #333;
+        color: white;
+      }
+    } */
+
+  h1 {
+    font-family: Helvetica, Arial, sans-serif;
+    font-size: 40px;
+  }
+
+  h2{
+    font-size: 25px;
+  }
+
+  h3{
+    font-size: 25px;
+  }
+
+  .main {
+    margin-left: 52px;
+    margin-right: 52px;
+  }
+
+  .axis_label {
+    font-size: 12px;
+    color: white;
+    font-weight: bold;
+  }
+
+  .tooltip {
+    font: 12px sans-serif;
+    line-height: 1.5;
+    background-color: black;
+    position: absolute;
+    pointer-events: none;
+    color: white;
+    border: solid;
+    border-width: 2px;
+    border-radius: 5px;
+    padding: 5px;
+    width: 200px;
+
+  }
+
+  select {
+    display: inline-block;
+  }
+
+  input {
+    display: inline-block;
+    margin-left: 20px;
+  }
+
+  .page_parameters {
+    display: flex;
+  }
+
+  .annotation-note-bg {
+    fill: white;
+    fill-opacity: 0.8;
+    margin: 5px;
+  }
+
+  .annotation-note-content {
+    margin: 5px;
+  }
+
+  .annotation-note-label {
+    font-size: 12px;
+  }
+
+  .annotation-note-title {
+    font-size: 14px;
+  }
